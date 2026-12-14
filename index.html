@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>名片夾</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="名片夾">
+<meta name="theme-color" content="#f4f5f7">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 共用的檔案選擇（拍照 / 相簿），由各按鈕觸發 -->
+<input id="in-camera" class="vh" type="file" accept="image/*" capture="environment">
+<input id="in-library" class="vh" type="file" accept="image/*" multiple>
+<input id="in-side-camera" class="vh" type="file" accept="image/*" capture="environment">
+<input id="in-side-library" class="vh" type="file" accept="image/*">
+
+<!-- ===== 列表 ===== -->
+<section id="view-list" class="view">
+  <header class="topbar">
+    <h1>名片夾 <span id="count" class="muted"></span></h1>
+    <button id="btn-menu" class="icon-btn" aria-label="設定、備份與匯出">⋯</button>
+  </header>
+  <div id="banners"></div>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="搜尋姓名、公司、職位、電話、標籤…" autocomplete="off">
+    <div class="sort-row">
+      <span class="muted">排序</span>
+      <div class="seg" id="sort-key">
+        <button data-key="company">公司</button>
+        <button data-key="name">姓名</button>
+        <button data-key="title">職位</button>
+        <button data-key="createdAt">新增時間</button>
+      </div>
+      <button id="sort-dir" class="chip" aria-label="切換排序方向">↑</button>
+    </div>
+    <div id="filters" class="filters"></div>
+  </div>
+  <ul id="card-list" class="card-list"></ul>
+  <p id="empty" class="empty" hidden>還沒有名片。<br>按下方「拍名片」開始。</p>
+  <p id="no-result" class="empty" hidden>找不到符合的名片。</p>
+
+  <nav class="bottom-bar">
+    <label for="in-camera" id="btn-camera" class="btn primary">拍名片</label>
+    <label for="in-library" class="btn">相簿</label>
+    <button id="btn-paste" class="btn">貼上</button>
+    <button id="btn-manual" class="btn">手動</button>
+  </nav>
+</section>
+
+<!-- ===== 新增 / 編輯 ===== -->
+<section id="view-edit" class="view" hidden>
+  <header class="topbar">
+    <button id="edit-cancel" class="link-btn">取消</button>
+    <h2 id="edit-heading">新增名片</h2>
+    <button id="edit-save" class="link-btn strong">儲存</button>
+  </header>
+  <div class="page">
+    <div id="ocr-status" class="ocr-status" hidden>
+      <div class="progress"><div id="ocr-bar"></div></div>
+      <span id="ocr-text">準備中…</span>
+    </div>
+
+    <div class="photos">
+      <div class="photo-slot">
+        <div class="slot-label">正面</div>
+        <img id="edit-photo-front" class="photo" alt="名片正面" hidden>
+        <div id="front-actions" class="photo-actions" hidden>
+          <button id="btn-crop" class="chip">調整裁切</button>
+          <button id="btn-rotate" class="chip">↻ 旋轉</button>
+          <button id="btn-rerun" class="chip">重新辨識</button>
+          <button id="btn-pick" class="chip" hidden>點文字填入</button>
+        </div>
+        <div id="front-empty" class="photo-empty">
+          <button class="chip" data-side-pick="front" data-src="camera">拍照</button>
+          <button class="chip" data-side-pick="front" data-src="library">從相簿</button>
+        </div>
+      </div>
+      <div class="photo-slot">
+        <div class="slot-label">背面 <span class="muted">（選填，例如英文面）</span></div>
+        <img id="edit-photo-back" class="photo" alt="名片背面" hidden>
+        <div id="back-actions" class="photo-actions" hidden>
+          <button id="btn-remove-back" class="chip">移除背面</button>
+        </div>
+        <div id="back-empty" class="photo-empty">
+          <button class="chip" data-side-pick="back" data-src="camera">拍背面</button>
+          <button class="chip" data-side-pick="back" data-src="library">從相簿</button>
+        </div>
+      </div>
+    </div>
+
+    <p id="review-tip" class="tip warn" hidden>黃色欄位是辨識比較沒把握的，請特別核對。</p>
+    <p class="tip">小技巧：點任一欄位，鍵盤上方的「掃描文字」可以直接對準名片填入，中文辨識很準。</p>
+
+    <form id="edit-form" autocomplete="off"></form>
+    <button id="btn-toggle-en" class="chip toggle-en">＋ 顯示英文欄位</button>
+
+    <details class="raw-box" id="raw-box">
+      <summary>辨識出的原始文字</summary>
+      <textarea id="f-raw" rows="8" placeholder="也可以把文字貼在這裡"></textarea>
+      <button id="btn-reparse" class="chip">用這段文字重新分析欄位</button>
+    </details>
+
+    <label for="in-camera" id="btn-save-next" class="btn primary save-next">儲存並拍下一張</label>
+  </div>
+</section>
+
+<!-- ===== 詳細 ===== -->
+<section id="view-detail" class="view" hidden>
+  <header class="topbar">
+    <button id="detail-back" class="link-btn">‹ 返回</button>
+    <h2></h2>
+    <button id="detail-edit" class="link-btn strong">編輯</button>
+  </header>
+  <div class="page">
+    <p id="detail-review" class="tip warn" hidden>這張是自動辨識的，還沒核對。<button id="detail-review-btn" class="link-btn inline">現在核對</button></p>
+    <div class="detail-head">
+      <div id="detail-name" class="detail-name"></div>
+      <div id="detail-name-en" class="muted"></div>
+      <div id="detail-sub" class="detail-sub"></div>
+    </div>
+    <div class="detail-photos">
+      <img id="detail-photo-front" class="photo" alt="名片正面" hidden>
+      <img id="detail-photo-back" class="photo" alt="名片背面" hidden>
+    </div>
+    <dl id="detail-fields" class="detail-fields"></dl>
+    <div class="detail-actions">
+      <button id="detail-vcard" class="btn">加入 iPhone 聯絡人</button>
+      <button id="detail-ics" class="btn" hidden>把跟進日期加到行事曆</button>
+      <button id="detail-delete" class="btn danger">刪除這張名片</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 裁切 ===== -->
+<div id="cropper" class="cropper" hidden>
+  <header class="crop-bar">
+    <button id="crop-cancel" class="link-btn light">取消</button>
+    <span>拖曳四個角對準名片</span>
+    <button id="crop-done" class="link-btn light strong">完成</button>
+  </header>
+  <div id="crop-stage" class="crop-stage">
+    <img id="crop-img" alt="">
+    <svg id="crop-svg"><polygon id="crop-poly"></polygon></svg>
+  </div>
+  <footer class="crop-foot">
+    <button id="crop-auto" class="chip">自動偵測</button>
+    <button id="crop-full" class="chip">使用整張照片</button>
+  </footer>
+</div>
+
+<!-- ===== 點文字填入 ===== -->
+<div id="picker" class="cropper" hidden>
+  <header class="crop-bar">
+    <span class="crop-spacer"></span>
+    <span>點名片上的文字，選要填入的欄位</span>
+    <button id="picker-done" class="link-btn light strong">完成</button>
+  </header>
+  <div class="crop-stage">
+    <div id="picker-box" class="picker-box"><img id="picker-img" alt=""></div>
+  </div>
+  <footer id="picker-sheet" class="picker-sheet" hidden>
+    <div id="picker-text" class="picker-text"></div>
+    <div id="picker-fields" class="picker-fields"></div>
+  </footer>
+</div>
+
+<!-- ===== 對話框 ===== -->
+<dialog id="menu">
+  <h3>設定</h3>
+  <div class="menu-group">
+    <label class="switch-row"><span>連拍模式<br><small class="muted">拍完直接排隊辨識，不用等，之後再一起核對</small></span><input id="m-batch" type="checkbox"></label>
+    <label class="field-row"><span>活動標籤<br><small class="muted">之後新增的名片自動加上，例如「2026 Computex」</small></span><input id="m-event" type="text" placeholder="不使用"></label>
+  </div>
+  <h3>用 iPhone 內建辨識（最準）</h3>
+  <div class="menu-group">
+    <button id="m-run-shortcut" class="btn">用捷徑掃描</button>
+    <button id="m-shortcut-help" class="btn ghost">怎麼設定捷徑？</button>
+  </div>
+  <h3>備份與匯出</h3>
+  <p id="m-backup-info" class="muted small"></p>
+  <div class="menu-group">
+    <button id="m-export-json" class="btn">匯出完整備份（.json，含照片）</button>
+    <button id="m-import" class="btn">從備份還原</button>
+    <button id="m-export-vcf" class="btn">全部匯入 iPhone 聯絡人（.vcf）</button>
+    <button id="m-export-csv" class="btn">全部匯出成 Excel 表格（.csv）</button>
+  </div>
+  <input id="in-import" class="vh" type="file" accept=".json,application/json">
+  <button id="m-close" class="btn ghost">關閉</button>
+</dialog>
+
+<dialog id="shortcut-help">
+  <h3>設定「名片掃描」捷徑（只要做一次）</h3>
+  <p class="muted small">用 iPhone 內建的文字辨識，中文比 App 內建的準很多。完全免費、在手機上執行。</p>
+  <ol class="steps">
+    <li>打開「捷徑」App → 右上角「＋」新增捷徑，命名為 <b>名片掃描</b></li>
+    <li>加入動作「<b>拍照</b>」（Take Photo）</li>
+    <li>加入「<b>調整影像大小</b>」（Resize Image），寬度填 <b>1600</b></li>
+    <li>加入「<b>從影像中擷取文字</b>」（Extract Text from Image），輸入選「調整過大小的影像」</li>
+    <li>加入「<b>Base64 編碼</b>」（Base64 Encode），輸入選「調整過大小的影像」，換行選「無」</li>
+    <li>加入「<b>文字</b>」（Text），內容依序放入：<br>「Base64 編碼後的結果」→ 換行 → 輸入 <code>===CARDBOX===</code> → 換行 →「從影像擷取的文字」</li>
+    <li>加入「<b>拷貝到剪貼板</b>」（Copy to Clipboard）</li>
+  </ol>
+  <p class="small">使用方式：在名片夾按「⋯ → 用捷徑掃描」，拍完後切回名片夾，按下方「<b>貼上</b>」，照片和文字會一起帶進來。</p>
+  <p class="small muted">不想設定捷徑也可以：用相機或照片 App 對著名片長按文字 →「全選」→「拷貝」，再回來按「貼上」。</p>
+  <button id="sh-close" class="btn">知道了</button>
+</dialog>
+
+<dialog id="dup-dialog">
+  <h3>可能是重複的名片</h3>
+  <p id="dup-text"></p>
+  <button id="dup-merge" class="btn primary">合併：用這次的資料更新舊名片</button>
+  <button id="dup-keep" class="btn">兩張都保留</button>
+  <button id="dup-cancel" class="btn ghost">返回修改</button>
+</dialog>
+
+<div id="zoom" class="zoom" hidden><img alt=""></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="parser.js"></script>
+<script src="imaging.js"></script>
+<script src="ocr.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
