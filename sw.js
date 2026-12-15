@@ -1,9 +1,9 @@
 // 離線支援：
 // - App 本身：先用快取立刻開啟，同時在背景向網路抓新版（下次開啟生效），網路差時不會卡住
 // - 辨識引擎與語言模型（vendor/，約 12 MB）：第一次用到時存進快取，之後離線也能辨識
-const SHELL_CACHE = 'cardbox-shell-v6';
+const SHELL_CACHE = 'cardbox-shell-v7';
 const VENDOR_CACHE = 'cardbox-vendor-v1';
-const SHELL = ['./', './index.html', './style.css', './app.js', './parser.js', './imaging.js', './ocr.js', './db.js', './manifest.webmanifest',
+const SHELL = ['./', './index.html', './style.css', './app.js', './parser.js', './fixer.js', './data/tw-roads.json', './imaging.js', './ocr.js', './db.js', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

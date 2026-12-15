@@ -5,6 +5,7 @@
 
   let tesseractScript = null;
   let workerPromise = null;
+  let langs = ['chi_tra', 'jpn', 'eng']; // 繁中＋日文＋英文：加日文不影響中文準確度，速度也差不多
   let progressHandler = () => {};
   let lastData = null; // 除錯用：最近一次辨識的原始結果
   let debugLog = [];
@@ -27,7 +28,7 @@
     if (!workerPromise) {
       const base = new URL('vendor/tesseract/', location.href).href;
       workerPromise = loadTesseract()
-        .then(() => Tesseract.createWorker(['chi_tra', 'eng'], 1, {
+        .then(() => Tesseract.createWorker(langs, 1, {
           workerPath: base + 'worker.min.js',
           corePath: base,
           langPath: base + 'lang',
@@ -38,7 +39,7 @@
           await w.setParameters({
             preserve_interword_spaces: '1',
             // 名片上幾乎不會出現的符號：圖案常被認成這些，禁用後引擎會改選較合理的字
-            tessedit_char_blacklist: '|¦§®©™¥€£¢«»¬¤¶‖※〒♀♂★☆■□▲△▼▽◆◇●◎♦♥♠♣√∞≡≈',
+            tessedit_char_blacklist: '|¦§®©™¥€£¢«»¬¤¶‖※♀♂★☆■□▲△▼▽◆◇●◎♦♥♠♣√∞≡≈',
           });
           return w;
         })
@@ -490,5 +491,14 @@
   // 啟動後閒置時先把引擎準備好，第一次掃描就不用等初始化
   function warmUp() { getWorker().catch(() => {}); }
 
-  root.OCR = { readCard, warmUp, recognize, lastData: () => lastData, debugLog: () => debugLog };
+  // 切換辨識語言（例如加入日文）；語言不同就重建引擎
+  function setLangs(l) {
+    if (l.join('+') === langs.join('+')) return;
+    langs = l.slice();
+    const old = workerPromise;
+    workerPromise = null;
+    if (old) old.then(w => w.terminate()).catch(() => {});
+  }
+
+  root.OCR = { readCard, warmUp, recognize, setLangs, getLangs: () => langs.slice(), lastData: () => lastData, debugLog: () => debugLog };
 })(self);

@@ -303,6 +303,30 @@ function ocrSerial(fn) {
   return p;
 }
 
+/* 從使用者存過（核對過）的名片學習：公司、職稱、部門。分欄位時遇到完全相同的就直接認定。
+   例如同一家公司的名片收過一張，之後那家公司的名稱就不會再被當成別的欄位。 */
+function knownValues() {
+  const k = { companies: new Set(), titles: new Set(), departments: new Set() };
+  for (const c of state.cards) {
+    if (c.needsReview || c.status) continue;
+    for (const v of [c.company, c.companyEn]) if (v) k.companies.add(v);
+    if (c.title) k.titles.add(c.title);
+    if (c.department) { k.departments.add(c.department); c.department.split(/\s+/).forEach(d => d.length >= 2 && k.departments.add(d)); }
+  }
+  return { companies: [...k.companies], titles: [...k.titles], departments: [...k.departments] };
+}
+const parseText = input => CardParser.parseCard(input, { known: knownValues() });
+// 解析＋用內建地址字典、存過的公司改正明顯的錯字
+async function parseAndFix(input) {
+  const parsed = parseText(input);
+  await autoFix(parsed);
+  return parsed;
+}
+async function autoFix(parsed) {
+  try { await Fixer.fix(parsed, { companies: knownValues().companies }); } catch (e) { parsed.fixes = []; }
+  return parsed;
+}
+
 function mergeParsed(a, b) {
   if (!b) return a;
   const m = { ...a };
@@ -327,8 +351,8 @@ async function processPhoto(src, { quad, rotation, onProgress, isCancelled } = {
   const photo = Imaging.scale(upright, 1200);
   const blob = await Imaging.toBlob(photo, 0.8);
   const thumb = Imaging.scale(photo, 240).toDataURL('image/jpeg', 0.7);
-  const parse = r => CardParser.parseCard(r.lines.length ? r.lines : r.text);
-  const parsed = mergeParsed(parse(ocr), ocr.alt && parse(ocr.alt));
+  const parse = r => parseText(r.lines.length ? r.lines : r.text);
+  const parsed = await autoFix(mergeParsed(parse(ocr), ocr.alt && parse(ocr.alt)));
   const raw = ocr.text + (ocr.alt ? '\n\n----------\n\n' + ocr.alt.text : '');
   return { quad, rotation: ocr.rotation, blob, thumb, parsed, raw, boxes: ocr.boxes };
 }
@@ -464,6 +488,9 @@ function applyParsed(parsed, { onlyEmpty = false } = {}) {
   }
   updateEnVisibility();
   refreshReviewTip();
+  if ((parsed.fixes || []).length) {
+    toast('已自動修正：' + parsed.fixes.map(f => f.from + ' → ' + f.to).join('、') + '（黃色欄位請核對）', 6000);
+  }
 }
 
 function setOcrStatus(text, pct, isError) {
@@ -717,9 +744,12 @@ $('#btn-crop').addEventListener('click', async () => {
   if (result === null || state.edit !== ed) return;
   runFront({ src: s.src, quad: result === 'full' ? null : result, ocr: ed.textSource !== 'apple' });
 });
-$('#btn-reparse').addEventListener('click', () => {
-  applyParsed(CardParser.parseCard($('#f-raw').value));
-  toast(state.edit.dirty.size ? '已重新分析（你手動改過的欄位保留不動）' : '已重新分析欄位');
+$('#btn-reparse').addEventListener('click', async () => {
+  const ed = state.edit;
+  const parsed = await parseAndFix($('#f-raw').value);
+  if (state.edit !== ed) return;
+  applyParsed(parsed);
+  if (!(parsed.fixes || []).length) toast(state.edit.dirty.size ? '已重新分析（你手動改過的欄位保留不動）' : '已重新分析欄位');
 });
 $('#f-raw').addEventListener('input', () => state.edit && state.edit.dirty.add('raw'));
 $('#btn-toggle-en').addEventListener('click', () => updateEnVisibility(true));
@@ -762,7 +792,7 @@ async function pasteFlow() {
   }
   ed.textSource = 'apple';
   $('#f-raw').value = clip.text;
-  applyParsed(CardParser.parseCard(clip.text));
+  applyParsed(await parseAndFix(clip.text));
   if (clip.img) {
     try {
       const src = await Imaging.loadImageFile(base64ToBlob(clip.img), 2400);
